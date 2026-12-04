@@ -26,12 +26,70 @@ Extracting the top-level archive once is harmless, but **recursively extracting*
 - **Depths 4–16:** `24 × 5 × 7 × 8 × 4 × 4 × 4 × 4 × 6 × 4 × 5 × 6 × 11` nested `.zip` files
 - **Depth 17 (Leaf):** `2` text files per archive (`Untitled.txt` and `Untitled copy.txt`, 174 bytes each)
 
-## Safe Inspection
+## Safe Inspection (No Extraction)
 
-To inspect the top-level contents without extracting:
+These commands read the archive **without extracting any files to disk**.
 
-```bash
-unzip -l New_Folder_With_Items.zip
+### 1. List Top-Level Contents Only
+
+**macOS (Terminal):**
+```zsh
+tar -tvf "New Folder With Items.zip"
+```
+
+**Windows (PowerShell or Command Prompt):**
+```powershell
+tar -tvf "New Folder With Items.zip"
+```
+
+*(If `tar` is unavailable on an older Windows system, you can use PowerShell directly:)*
+```powershell
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+[System.IO.Compression.ZipFile]::OpenRead("New Folder With Items.zip").Entries | Format-Table FullName, Length
+```
+
+### 2. Inspect All 18 Nested Levels in Memory (1 Branch, Zero Disk Writes)
+
+Because every branch at each level is an identical copy, this walks one branch from `Depth 0` to `Depth 17` in RAM in ~1 second without writing anything to disk.
+
+**macOS (Terminal):**
+```zsh
+python3 -c '
+import zipfile, io
+data = open("New Folder With Items.zip", "rb").read()
+depth = 0
+while True:
+    with zipfile.ZipFile(io.BytesIO(data)) as zf:
+        items = [i for i in zf.infolist() if not i.is_dir() and not i.filename.startswith("__MACOSX/")]
+        zips = [i for i in items if i.filename.endswith(".zip")]
+        print(f"=== Depth {depth} ({len(zips)} zips, {len(items) - len(zips)} other files) ===")
+        for i in items:
+            print(f"  {i.file_size:>8} bytes  {i.filename}")
+        if not zips:
+            break
+        data = zf.read(zips[0].filename)
+        depth += 1
+'
+```
+
+**Windows (PowerShell, requires Python):**
+```powershell
+@'
+import zipfile, io
+data = open("New Folder With Items.zip", "rb").read()
+depth = 0
+while True:
+    with zipfile.ZipFile(io.BytesIO(data)) as zf:
+        items = [i for i in zf.infolist() if not i.is_dir() and not i.filename.startswith("__MACOSX/")]
+        zips = [i for i in items if i.filename.endswith(".zip")]
+        print(f"=== Depth {depth} ({len(zips)} zips, {len(items) - len(zips)} other files) ===")
+        for i in items:
+            print(f"  {i.file_size:>8} bytes  {i.filename}")
+        if not zips:
+            break
+        data = zf.read(zips[0].filename)
+        depth += 1
+'@ | python -
 ```
 
 ## Disclaimer
